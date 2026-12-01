@@ -3,7 +3,10 @@
 #include <iostream>
 #include <memory>
 
-Process::Process(std::string name) : name(std::move(name)) {}
+Process::Process(std::string name, std::uint64_t memorySize, std::uint64_t memPerFrame)
+    : name(std::move(name)),
+      memorySize(memorySize),
+      numPages(memPerFrame > 0 ? memorySize / memPerFrame : 0) {}
 
 void Process::execInstruction() {
     while (!frames.empty()) {
@@ -79,5 +82,5 @@ std::uint16_t Process::getVar(const std::string &name) const {
         return it->second;
     }
 
-    return -99999; // if the var doesn't exist
+    return 0; // if the var doesn't exist
 }

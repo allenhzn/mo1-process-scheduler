@@ -20,10 +20,6 @@ std::mt19937 &rng() {
     return gen;
 }
 
-int randInt(int min, int max) {
-    return std::uniform_int_distribution<int>(min, max)(rng());
-}
-
 std::string randVarName() { return "var" + std::to_string(randInt(1, 32)); }
 
 VarChoice randOperand() {
@@ -49,9 +45,14 @@ std::vector<std::string_view> split(std::string_view str, char delim) {
 
 } // namespace
 
+int randInt(int min, int max) {
+    return std::uniform_int_distribution<int>(min, max)(rng());
+}
+
 std::unique_ptr<Instruction>
 makeRandomInstruction(std::weak_ptr<Process> process, const std::string &name,
-                      int maxDepth, std::optional<std::string> customMsg) {
+                      int maxDepth, std::uint64_t memorySize, std::uint64_t memPerFrame,
+                      std::optional<std::string> customMsg) {
     int choice = randInt(0, maxDepth > 0 ? 5 : 4);
     // only generates FOR instructions up to the maximum recursion depth
     switch (choice) {
@@ -77,7 +78,7 @@ makeRandomInstruction(std::weak_ptr<Process> process, const std::string &name,
         int n = randInt(1, 3);
         for (int i = 0; i < n; ++i)
             body.push_back(
-                makeRandomInstruction(process, name, maxDepth - 1, customMsg));
+                makeRandomInstruction(process, name, maxDepth - 1, memorySize, memPerFrame, customMsg));
         return std::make_unique<ForInstruction>(
             process, std::move(body),
             static_cast<std::uint16_t>(randInt(2, 4)));
@@ -106,8 +107,10 @@ std::shared_ptr<Process> makeProcess(std::uint64_t *nextProcessId,
                                      const std::string &name,
                                      std::uint64_t minInstructions,
                                      std::uint64_t maxInstructions,
+                                     std::uint64_t memorySize,
+                                     std::uint64_t memPerFrame,
                                      std::optional<std::string> customMsg) {
-    auto process = std::make_shared<Process>(name);
+    auto process = std::make_shared<Process>(name, memorySize, memPerFrame);
     std::weak_ptr<Process> weak = process;
 
     std::uint64_t target = std::uniform_int_distribution<std::uint64_t>(
@@ -116,9 +119,9 @@ std::shared_ptr<Process> makeProcess(std::uint64_t *nextProcessId,
     std::uint64_t total = 0;
     while (total < target) {
         auto i = makeRandomInstruction(
-            weak, name, (target - total > 50) ? 2 : 0, customMsg);
+            weak, name, (target - total > 50) ? 2 : 0, memorySize, memPerFrame, customMsg);
         if (total + static_cast<std::uint64_t>(i->getLOC()) > target)
-            i = makeRandomInstruction(weak, name, 0, customMsg);
+            i = makeRandomInstruction(weak, name, 0, memorySize, memPerFrame, customMsg);
         total += static_cast<std::uint64_t>(i->getLOC());
         // if we get close enough to the limit just start making non-for loop instructions so we guarantee
         // following the LOC constraints

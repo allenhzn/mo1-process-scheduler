@@ -23,8 +23,8 @@ struct Process {
     std::uint64_t totalLOC = 0;
     std::uint64_t executedLOC = 0;
     std::tm creationTime;
-    std::uint32_t memorySize;
-    std::uint32_t numPages;
+    std::uint32_t memorySize = 0;
+    std::uint32_t numPages = 0;
     bool accessedInvalidMemory = false;
     std::string accessViolationTimestamp; // <HH:MM:SS> format
     std::string invalidMemoryAccessed;    // hex format
@@ -35,7 +35,7 @@ struct Process {
     std::vector<Frame> frames;
     std::vector<std::string> logs;
 
-    explicit Process(std::string name);
+    Process(std::string name, std::uint64_t memorySize, std::uint64_t memPerFrame);
     ~Process() = default;
 
     void cleanupFrames();
@@ -44,7 +44,7 @@ struct Process {
     void addInstruction(std::unique_ptr<Instruction> instruction);
     void execInstruction();
 
-    bool finished() const { return frames.empty(); }
+    bool finished() const { return frames.empty() || accessedInvalidMemory; }
 
     static constexpr std::size_t MAX_VARIABLES = 32;
 

@@ -18,6 +18,8 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
+#include <random>
+#include <cmath>
 
 struct Config {
     int num_cpu;                      // 1 - 128
@@ -70,6 +72,13 @@ std::uint64_t clampWarn(const std::string &key, std::uint64_t value,
 bool powerOfTwo(std::uint64_t configValue) { return configValue > 0 && (configValue & (configValue - 1)) == 0; }
 
 bool validMemorySize(std::uint64_t configValue) { return configValue >= MIN_MEM && configValue <= MAX_MEM; }
+
+std::uint64_t rollMemorySize(std::uint64_t minMem, std::uint64_t maxMem) {
+    int minExp = std::log2(minMem);
+    int maxExp = std::log2(maxMem);
+
+    return 1ULL << randInt(minExp, maxExp);
+}
 
 } // namespace
 
@@ -285,9 +294,11 @@ void cpuTick(SharedState &s) {
             s.nextProcessId++;
         // skip ids whose p<id> name was already taken via screen -s
         std::string name = "p" + std::to_string(s.nextProcessId);
+        
+        std::uint64_t memSize = rollMemorySize(s.config.min_mem_per_proc, s.config.max_mem_per_proc);
 
         auto p = makeProcess(&s.nextProcessId, name, s.config.min_ins,
-                             s.config.max_ins);
+                             s.config.max_ins, memSize, s.config.mem_per_frame);
         // yes next process id is incremented inside makeProcess instead
         // because you can manually insert processes with specific names using screen -s
 
@@ -386,9 +397,11 @@ void writeReport(std::ostream &out, const SharedState &s) {
 }
 
 std::shared_ptr<Process> insertNewProcess(const std::string &name,
+                                          std::uint64_t memorySize,
                                           SharedState &s) {
     auto p =
-        makeProcess(&s.nextProcessId, name, s.config.min_ins, s.config.max_ins);
+        makeProcess(&s.nextProcessId, name, s.config.min_ins, s.config.max_ins,
+                        memorySize, s.config.mem_per_frame);
     s.processes[name] = p;
     s.ready.push_back(p);
     return p;
@@ -550,16 +563,14 @@ void consoleLoop() {
 
         if (cmd == "screen") {
             bool lsForm = tokens.size() == 2 && tokens[1] == "-ls";
-            bool nameForm =
-                tokens.size() == 3 && (tokens[1] == "-s" || tokens[1] == "-r");
-            if (!lsForm && !nameForm) {
-                std::cout << "Usage: screen -ls | screen -s <name> | screen -r "
-                             "<name>\n";
+            bool rForm = tokens.size() == 3 && tokens[1] == "-r";
+            bool sForm = tokens.size() == 4 && tokens[1] == "-s";
+            if (!lsForm && !rForm && !sForm) {                    // [CHANGED]
+                std::cout << "Usage: screen -ls | screen -s <name> <mem_size> | screen -r <name>\n"; // [CHANGED]
                 continue;
             }
-            if (tokens[1] == "-s" && !isValidProcessName(tokens[2])) {
-                std::cout << "Invalid process name. Use 1-32 letters, digits, "
-                             "'_' or '-'.\n";
+            if (sForm && !isValidProcessName(tokens[2])) {        // [CHANGED]
+                std::cout << "Invalid process name. Use 1-32 letters, digits, '_' or '-'.\n";
                 continue;
             }
         }
@@ -569,8 +580,16 @@ void consoleLoop() {
             continue;
         }
 
-        if (cmd == "screen" && tokens.size() >= 3 && tokens[1] == "-s") {
+        if (cmd == "screen" && tokens.size() == 4 && tokens[1] == "-s") {
             const std::string &name = tokens[2];
+
+            std::uint64_t memSize = 0;
+            if (!parseUInt(tokens[3], memSize) || !powerOfTwo(memSize)
+                || !validMemorySize(memSize)) {
+                std::cout << "invalid memory allocation\n";
+                continue;
+            }
+
             std::shared_ptr<Process> p;
             bool created = false;
             bool alreadyFinished = false;
@@ -582,7 +601,7 @@ void consoleLoop() {
                         alreadyFinished = true;
                     p = it->second;
                 } else {
-                    p = insertNewProcess(name, *state);
+                    p = insertNewProcess(name, memSize, *state);
                     created = true;
                 }
             }
