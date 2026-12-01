@@ -75,12 +75,13 @@ bool Process::setVar(const std::string &name, std::uint16_t val) {
     return true;
 }
 
-std::uint16_t Process::getVar(const std::string &name) const {
+std::uint16_t Process::getVar(const std::string &name) {
     auto it = vars.find(name);
 
     if (it != vars.end()) {
         return it->second;
     }
 
+    setVar(name, 0);
     return 0; // if the var doesn't exist
 }

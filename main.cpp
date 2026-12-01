@@ -267,7 +267,9 @@ void cpuTick(SharedState &s) {
             p->execInstruction();
             core.executionDelay = s.config.delays_per_exec;
             core.quantumUsed++;
-            if (p->finished()) {
+            if (p->accessedInvalidMemory) { 
+                release = true; 
+            } else if (p->finished()) {
                 s.finished.push_back(p);
                 release = true;
             } else if (p->sleepTicks > 0) {
@@ -621,6 +623,11 @@ void consoleLoop() {
             {
                 std::lock_guard<std::mutex> lock(state->m);
                 auto it = state->processes.find(name);
+                if (it->second->accessedInvalidMemory) {
+                    std::cout << "Process " << it->second->name << " shut down due to memory access violation error that occurred at " <<
+                    it->second->accessViolationTimestamp << ". " << it->second->invalidMemoryAccessed << " invalid.";
+                }
+
                 if (it != state->processes.end() && !it->second->finished())
                     p = it->second;
             }
