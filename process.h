@@ -45,4 +45,8 @@ struct Process {
     void execInstruction();
 
     bool finished() const { return frames.empty(); }
+
+    const int MAX_VARIABLES = 32;
+
+    bool setVar(const std::string &name, std::uint16_t val);
 };

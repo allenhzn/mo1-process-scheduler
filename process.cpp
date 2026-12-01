@@ -55,3 +55,19 @@ void Process::addInstruction(std::unique_ptr<Instruction> instruction) {
     totalLOC += instruction->getLOC();
     program.push_back(std::move(instruction));
 }
+
+bool Process::setVar(const std::string &name, std::uint16_t val) {
+    auto it = vars.find(name);
+
+    if (it != vars.end()) {
+        it->second = val;
+        return true;
+    }
+
+    if (vars.size() >= MAX_VARIABLES) {
+        return false;
+    }
+    
+    vars.emplace(name, val);
+    return true;
+}
