@@ -23,8 +23,8 @@ struct Process {
     std::uint64_t totalLOC = 0;
     std::uint64_t executedLOC = 0;
     std::tm creationTime;
-    std::uint16_t memorySize;
-    std::uint16_t numPages;
+    std::uint32_t memorySize;
+    std::uint32_t numPages;
     bool accessedInvalidMemory = false;
     std::string accessViolationTimestamp; // <HH:MM:SS> format
     std::string invalidMemoryAccessed;    // hex format
@@ -46,7 +46,7 @@ struct Process {
 
     bool finished() const { return frames.empty(); }
 
-    const int MAX_VARIABLES = 32;
+    static constexpr std::size_t MAX_VARIABLES = 32;
 
     bool setVar(const std::string &name, std::uint16_t val);
 };
