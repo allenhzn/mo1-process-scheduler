@@ -34,10 +34,7 @@ void PrintInstruction::execute() {
         std::string value;
 
         if (varName) {
-            auto [it, inserted] = p->vars.try_emplace(*varName, 0);
-            // variables are automatically inserted with a value of 0 if they have not been declared beforehand
-            value = std::to_string(it->second);
-            // lol it gets printed as a char if we don't do this 
+            value = std::to_string(p->getVar(*varName));
         } else {
             value = "";
         }
@@ -57,7 +54,7 @@ DeclareInstruction::DeclareInstruction(std::weak_ptr<Process> process,
 
 void DeclareInstruction::execute() {
     if (auto p = process.lock()) {
-        p->vars.emplace(var);
+        p->setVar(var.first, var.second);
     } else {
         // process has been removed
     }
@@ -69,30 +66,19 @@ AddInstruction::AddInstruction(std::weak_ptr<Process> process, std::string var1,
 
 void AddInstruction::execute() {
     if (auto p = process.lock()) {
-        uint16_t a, b;
+        uint16_t a = std::holds_alternative<std::string>(val2)
+                         ? p->getVar(std::get<std::string>(val2))
+                         : std::get<uint16_t>(val2);
 
-        if (std::holds_alternative<std::string>(val2)) {
-            auto [it2, _2] =
-                p->vars.try_emplace(std::get<std::string>(val2), 0);
-            a = it2->second;
-        } else {
-            a = std::get<uint16_t>(val2);
-        }
+        uint16_t b = std::holds_alternative<std::string>(val3)
+                         ? p->getVar(std::get<std::string>(val3))
+                         : std::get<uint16_t>(val3);
 
-        if (std::holds_alternative<std::string>(val3)) {
-            auto [it3, _3] =
-                p->vars.try_emplace(std::get<std::string>(val3), 0);
-            b = it3->second;
-        } else {
-            b = std::get<uint16_t>(val3);
-        }
-
-        p->vars[var1] = static_cast<std::uint16_t>(
+        auto result = static_cast<std::uint16_t>(
             std::min<int>(static_cast<int>(a) + static_cast<int>(b),
                           std::numeric_limits<std::uint16_t>::max()));
-        // var1 value = val2 + val3
-    } else {
-        // process has been removed
+
+        p->setVar(var1, result);
     }
 };
 
@@ -102,31 +88,20 @@ SubInstruction::SubInstruction(std::weak_ptr<Process> process, std::string var1,
 
 void SubInstruction::execute() {
     if (auto p = process.lock()) {
-        uint16_t a, b;
+        uint16_t a = std::holds_alternative<std::string>(val2)
+                         ? p->getVar(std::get<std::string>(val2))
+                         : std::get<uint16_t>(val2);
 
-        if (std::holds_alternative<std::string>(val2)) {
-            auto [it2, _2] =
-                p->vars.try_emplace(std::get<std::string>(val2), 0);
-            a = it2->second;
-        } else {
-            a = std::get<uint16_t>(val2);
-        }
+        uint16_t b = std::holds_alternative<std::string>(val3)
+                         ? p->getVar(std::get<std::string>(val3))
+                         : std::get<uint16_t>(val3);
 
-        if (std::holds_alternative<std::string>(val3)) {
-            auto [it3, _3] =
-                p->vars.try_emplace(std::get<std::string>(val3), 0);
-            b = it3->second;
-        } else {
-            b = std::get<uint16_t>(val3);
-        }
-
-        p->vars[var1] = static_cast<std::uint16_t>(
+        auto result = static_cast<std::uint16_t>(
             std::max(0, static_cast<int>(a) - static_cast<int>(b)));
-        // var1 value = val2 - val3
-    } else {
-        // process has been removed
+
+        p->setVar(var1, result);
     }
-};
+}
 
 SleepInstruction::SleepInstruction(std::weak_ptr<Process> process,
                                    std::uint8_t ticks)
