@@ -23,6 +23,11 @@ struct Process {
     std::uint64_t totalLOC = 0;
     std::uint64_t executedLOC = 0;
     std::tm creationTime;
+    std::uint16_t memorySize;
+    std::uint16_t numPages;
+    bool accessedInvalidMemory = false;
+    std::string accessViolationTimestamp; // <HH:MM:SS> format
+    std::string invalidMemoryAccessed;    // hex format
     int executingCore = -1;
 
     VarMap vars;
