@@ -49,4 +49,5 @@ struct Process {
     static constexpr std::size_t MAX_VARIABLES = 32;
 
     bool setVar(const std::string &name, std::uint16_t val);
+    std::uint16_t getVar(const std::string &name) const;
 };
