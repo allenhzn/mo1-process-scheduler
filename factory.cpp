@@ -24,7 +24,7 @@ int randInt(int min, int max) {
     return std::uniform_int_distribution<int>(min, max)(rng());
 }
 
-std::string randVarName() { return "var" + std::to_string(randInt(1, 256)); }
+std::string randVarName() { return "var" + std::to_string(randInt(1, 32)); }
 
 VarChoice randOperand() {
     if (randInt(0, 1) == 0)

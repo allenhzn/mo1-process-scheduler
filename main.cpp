@@ -27,6 +27,10 @@ struct Config {
     std::uint64_t min_ins;            // 1 - 2^32
     std::uint64_t max_ins;            // 1 - 2^32
     std::uint64_t delays_per_exec;    // 0 - 2^32
+    std::uint64_t max_overall_mem;    // 2^6 - 2^16
+    std::uint64_t mem_per_frame;      // 2^6 - 2^16
+    std::uint64_t min_mem_per_proc;   // 2^6 - 2^16
+    std::uint64_t max_mem_per_proc;   // 2^6 - 2^16
     bool strict_quantum = false;
     // ok added this because of the quantum behavior with round robin and the instruction delay
     // strict means round robin can preempt during instruction delay, false means it only preempts after
@@ -36,6 +40,8 @@ struct Config {
 namespace {
 
 constexpr std::uint64_t MAX_U32_PLUS = 4294967296ULL; // 2^32
+constexpr std::uint64_t MIN_MEM = 64ULL; // 2^6
+constexpr std::uint64_t MAX_MEM = 65536ULL; // 2^16
 
 // digits only so that -1 doesnt wrap. overflow saturates to UINT64_MAX
 bool parseUInt(const std::string &text, std::uint64_t &out) {
@@ -61,6 +67,10 @@ std::uint64_t clampWarn(const std::string &key, std::uint64_t value,
     return clamped;
 }
 
+bool powerOfTwo(std::uint64_t configValue) { return configValue > 0 && (configValue & (configValue - 1)) == 0; }
+
+bool validMemorySize(std::uint64_t configValue) { return configValue >= MIN_MEM && configValue <= MAX_MEM; }
+
 } // namespace
 
 // reads config.txt, ONLY lines in the form of "<key> <value>". returns nullopt if config is unusable
@@ -75,7 +85,8 @@ std::optional<Config> loadConfig(const std::string &path) {
     std::unordered_map<std::string, std::string> raw;
     const std::vector<std::string> keys = {
         "num-cpu", "scheduler", "quantum-cycles", "batch-process-freq",
-        "min-ins", "max-ins",   "delays-per-exec"};
+        "min-ins", "max-ins",   "delays-per-exec", "max-overall-mem",
+        "mem-per-frame", "min-mem-per-proc", "max-mem-per-proc"};
 
     std::string line;
     while (std::getline(file, line)) {
@@ -130,12 +141,60 @@ std::optional<Config> loadConfig(const std::string &path) {
         || !number("max-ins", 1, MAX_U32_PLUS, cfg.max_ins)
         || !number("delays-per-exec", 0, MAX_U32_PLUS, cfg.delays_per_exec))
         return std::nullopt;
-    cfg.num_cpu = static_cast<int>(cpus);
 
+    auto parseMem = [&](const std::string &key, std::uint64_t &out) {
+        std::uint64_t v;
+        if (!parseUInt(raw[key], v)) {
+            std::cout << "config.txt: '" << key
+                        << "' must be a non-negative integer\n";
+            return false;
+        }
+        out = v;
+        return true;
+    };
+
+    if (!parseMem("max-overall-mem", cfg.max_overall_mem)
+        || !parseMem("mem-per-frame", cfg.mem_per_frame)
+        || !parseMem("min-mem-per-proc", cfg.min_mem_per_proc)
+        || !parseMem("max-mem-per-proc", cfg.max_mem_per_proc))
+        return std::nullopt;
+
+    if (!powerOfTwo(cfg.max_overall_mem)
+        || !powerOfTwo(cfg.mem_per_frame)
+        || !powerOfTwo(cfg.min_mem_per_proc)
+        || !powerOfTwo(cfg.max_mem_per_proc)) {
+
+            std::cout << "Memory value in config.txt is not a power of 2\n";
+            return std::nullopt;
+        }
+    
+    if (!validMemorySize(cfg.max_overall_mem)
+        || !validMemorySize(cfg.mem_per_frame)
+        || !validMemorySize(cfg.min_mem_per_proc)
+        || !validMemorySize(cfg.max_mem_per_proc)) {
+
+            std::cout << "Memory value in config.txt is out of range [64, 65536]\n";
+            return std::nullopt;
+        }
+        
+
+    cfg.num_cpu = static_cast<int>(cpus);
+    
     if (cfg.min_ins > cfg.max_ins) {
         std::cout << "Warning: min-ins > max-ins, swapping them\n";
         std::swap(cfg.min_ins, cfg.max_ins);
     }
+
+    if (cfg.min_mem_per_proc > cfg.max_mem_per_proc) {
+        std::cout << "Warning: min-mem-per-proc > max-mem-per-proc, swapping them\n";
+        std::swap(cfg.min_mem_per_proc, cfg.max_mem_per_proc);
+    }
+
+    if (cfg.max_overall_mem < cfg.mem_per_frame) {
+        std::cout << "config.txt: 'max-overall-mem' must be >= 'mem-per-frame'\n";
+        return std::nullopt;
+    }
+
     return cfg;
 }
 
