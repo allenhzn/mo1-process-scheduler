@@ -323,3 +323,28 @@ std::shared_ptr<Process> makeProcess(std::uint64_t *nextProcessId,
     process->creationTime = *std::localtime(&now_time_t);
     return process;
 }
+
+std::shared_ptr<Process> makeCustomProcess(std::uint64_t *nextProcessId,
+                                           const std::string &name,
+                                           std::uint64_t memorySize,
+                                           std::uint64_t memPerFrame,
+                                           const std::string &rawInstructions) {
+    auto process = std::make_shared<Process>(name, memorySize, memPerFrame);
+    std::vector<std::unique_ptr<Instruction>> parsed;
+
+    if (!parseCustomInstructions(process, rawInstructions, parsed)) {
+        return nullptr;
+    }
+
+    for (auto &inst : parsed) {
+        process->addInstruction(std::move(inst));
+    }
+
+    process->pushFrame(process->program, 1);
+    process->id = (*nextProcessId)++;
+
+    auto now = std::chrono::system_clock::now();
+    std::time_t now_time_t = std::chrono::system_clock::to_time_t(now);
+    process->creationTime = *std::localtime(&now_time_t);
+    return process;
+}

@@ -563,15 +563,84 @@ void consoleLoop() {
             continue;
         }
 
+        if (cmd == "screen" && tokens.size() >= 2 && tokens[1] == "-c") {
+            size_t q1 = line.find('"');
+            size_t q2 = line.rfind('"');
+
+            if (q1 == std::string::npos || q2 == std::string::npos || q2 <= q1) {
+                std::cout << "invalid command\n";
+                continue;
+            }
+
+            std::string trailing = line.substr(q2 + 1);
+            if (trailing.find_first_not_of(" \t\r\n") != std::string::npos) {
+                std::cout << "invalid command\n";
+                continue;
+            }
+
+            auto tokensBeforeInstructions = splitTokens(line.substr(0, q1));
+            if (tokensBeforeInstructions.size() != 4) {
+                std::cout << "invalid command\n";
+                continue;
+            }
+
+            const std::string &name = tokensBeforeInstructions[2];
+            if (!isValidProcessName(name)) {
+                std::cout << "Invalid process name. Use 1-32 letters, digits, '_' or '-'.\n";
+                continue;
+            }
+
+            std::uint64_t memSize = 0;
+            if (!parseUInt(tokensBeforeInstructions[3], memSize) || !powerOfTwo(memSize)
+                || !validMemorySize(memSize)) {
+                std::cout << "invalid memory allocation\n";
+                continue;
+            }
+
+            std::string rawInstructions = line.substr(q1 + 1, q2 - q1 - 1);
+
+            std::shared_ptr<Process> p;
+            bool alreadyExists = false;
+            bool invalidInstructions = false;
+            {
+                std::lock_guard<std::mutex> lock(state->m);
+                if (state->processes.find(name) != state->processes.end()) {
+                    alreadyExists = true;
+                } else {
+                    p = makeCustomProcess(&state->nextProcessId, name, memSize,
+                                        state->config.mem_per_frame, rawInstructions);
+                    if (!p) {
+                        invalidInstructions = true;
+                    } else {
+                        state->processes[name] = p;
+                        state->ready.push_back(p);
+                    }
+                }
+            }
+
+            if (alreadyExists) {
+                std::cout << "Process " << name << " already exists.\n";
+                continue;
+            }
+            if (invalidInstructions) {
+                std::cout << "invalid command\n";
+                continue;
+            }
+
+            std::cout << "Created new process " << name << ".\n";
+            screenSession(*state, p);
+            continue;
+        }
+
         if (cmd == "screen") {
             bool lsForm = tokens.size() == 2 && tokens[1] == "-ls";
             bool rForm = tokens.size() == 3 && tokens[1] == "-r";
             bool sForm = tokens.size() == 4 && tokens[1] == "-s";
-            if (!lsForm && !rForm && !sForm) {                    // [CHANGED]
-                std::cout << "Usage: screen -ls | screen -s <name> <mem_size> | screen -r <name>\n"; // [CHANGED]
+            if (!lsForm && !rForm && !sForm) {                   
+                std::cout << "Usage: screen -ls | screen -s <name> <mem_size> | screen -r <name>\n";
                 continue;
             }
-            if (sForm && !isValidProcessName(tokens[2])) {        // [CHANGED]
+            if (sForm && !isValidProcessName(tokens[2])) {        
                 std::cout << "Invalid process name. Use 1-32 letters, digits, '_' or '-'.\n";
                 continue;
             }
@@ -595,27 +664,32 @@ void consoleLoop() {
             std::shared_ptr<Process> p;
             bool created = false;
             bool alreadyFinished = false;
+            bool accessViolation = false;
             {
                 std::lock_guard<std::mutex> lock(state->m);
                 auto it = state->processes.find(name);
                 if (it != state->processes.end()) 
                 {
-                    if (it->second->accessedInvalidMemory) 
-                    {
+                    if (it->second->accessedInvalidMemory) {
                         std::cout << "Process " << it->second->name
                             << " shut down due to memory access violation error that occurred at "
                             << it->second->accessViolationTimestamp << ". "
                             << it->second->invalidMemoryAccessed << " invalid.\n";
+                        
+                        accessViolation = true;
                     } 
-                    else if (it->second->finished())
+                    else if (it->second->finished()) 
+                        alreadyFinished = true;
+                    else 
                         p = it->second;
                 } 
-                else 
-                {
+                else {
                     p = insertNewProcess(name, memSize, *state);
                     created = true;
                 }
             }
+            if (accessViolation)
+                continue;
             if (alreadyFinished) {
                 std::cout << "Process " << name << " has already finished.\n";
                 continue;
@@ -629,17 +703,24 @@ void consoleLoop() {
         if (cmd == "screen" && tokens.size() >= 3 && tokens[1] == "-r") {
             const std::string &name = tokens[2];
             std::shared_ptr<Process> p;
+            bool accessViolation = false;
             {
                 std::lock_guard<std::mutex> lock(state->m);
                 auto it = state->processes.find(name);
-                if (it->second->accessedInvalidMemory) {
-                    std::cout << "Process " << it->second->name << " shut down due to memory access violation error that occurred at " <<
-                    it->second->accessViolationTimestamp << ". " << it->second->invalidMemoryAccessed << " invalid.";
+                if (it != state->processes.end()) { 
+                    if (it->second->accessedInvalidMemory) {
+                        std::cout << "Process " << it->second->name
+                                  << " shut down due to memory access violation error that occurred at "
+                                  << it->second->accessViolationTimestamp << ". "
+                                  << it->second->invalidMemoryAccessed << " invalid.\n";
+                        accessViolation = true;
+                    } else if (!it->second->finished()) {
+                        p = it->second;
+                    }
                 }
-
-                if (it != state->processes.end() && !it->second->finished())
-                    p = it->second;
             }
+            if (accessViolation)
+                continue;
             if (!p) {
                 std::cout << "Process " << name << " not found.\n";
                 continue;

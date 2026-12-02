@@ -24,3 +24,8 @@ makeProcess(std::uint64_t *nextProcessId, const std::string &name,
 std::unique_ptr<Instruction>
 makeAltPrintAdd(std::weak_ptr<Process> process, const std::string &name,
                 int maxDepth, std::optional<std::string> customMsg, int *ctr);
+
+std::shared_ptr<Process>
+    makeCustomProcess(std::uint64_t *nextProcessId, const std::string &name,
+                  std::uint64_t memorySize, std::uint64_t memPerFrame,
+                  const std::string &rawInstructions);
