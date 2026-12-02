@@ -76,6 +76,24 @@ struct SleepInstruction : Instruction {
     std::uint64_t getLOC() override;
 };
 
+struct WriteInstruction : Instruction {
+    std::uint32_t address;
+    VarChoice value;
+    WriteInstruction(std::weak_ptr<Process> process, std::uint32_t address,
+                     VarChoice value);
+    void execute() override;
+    std::uint64_t getLOC() override;
+};
+
+struct ReadInstruction : Instruction {
+    std::string var;
+    std::uint32_t address;
+    ReadInstruction(std::weak_ptr<Process> process, std::string var,
+                    std::uint32_t address);
+    void execute() override;
+    std::uint64_t getLOC() override;
+};
+
 struct ForInstruction : Instruction {
     std::vector<std::unique_ptr<Instruction>> body;
     std::uint16_t repeats;

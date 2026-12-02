@@ -19,6 +19,8 @@ std::uint64_t DeclareInstruction::getLOC() { return 1; }
 std::uint64_t AddInstruction::getLOC() { return 1; }
 std::uint64_t SubInstruction::getLOC() { return 1; }
 std::uint64_t SleepInstruction::getLOC() { return 1; }
+std::uint64_t WriteInstruction::getLOC() { return 1; }
+std::uint64_t ReadInstruction::getLOC() { return 1; }
 
 PrintInstruction::PrintInstruction(std::weak_ptr<Process> process,
                                    std::string msg,
@@ -113,6 +115,22 @@ void SleepInstruction::execute() {
     } else {
         // process has been removed
     }
+}
+
+WriteInstruction::WriteInstruction(std::weak_ptr<Process> process,
+                                   std::uint32_t address, VarChoice value)
+    : Instruction(std::move(process)), address(address), value(std::move(value)) {}
+
+void WriteInstruction::execute() {
+    // TODO: back with per-process memory bounds check + access violation
+}
+
+ReadInstruction::ReadInstruction(std::weak_ptr<Process> process,
+                                 std::string var, std::uint32_t address)
+    : Instruction(std::move(process)), var(std::move(var)), address(address) {}
+
+void ReadInstruction::execute() {
+    // TODO: back with per-process memorybounds check + access violation
 }
 
 ForInstruction::ForInstruction(std::weak_ptr<Process> process,
