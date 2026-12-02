@@ -23,7 +23,8 @@
 
 - [x] Change screen -s <name> <size> to require a size, and print invalid memory allocation when it's out of range or not a power of 2
 - [ ] Add screen -c <name> <size> "<instructions>": extract the quoted string from the raw line (not from splitTokens), split on ;, accept 1 to 50 instructions, and print invalid command otherwise
-- [ ] Parse the user-typed instructions (DECLARE, ADD, WRITE, READ, PRINT with + var) into Instruction objects
+- [x] Parse the user-typed instructions (DECLARE, ADD, and PRINT with + var) into Instruction objects
+- [ ] Parse the user-typed instructions (WRITE and READ) into Instruction objects
 - [ ] Update screen -r to print the access-violation message before the existing "not found" check
 - [ ] Add a main-menu process-smi (CPU util, memory used/total, memory util, processes with their memory)
 

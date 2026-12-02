@@ -5,6 +5,11 @@
 
 int randInt(int min, int max);
 
+bool parseCustomInstructions(std::weak_ptr<Process> process, const std::string &rawInstructions,
+                                std::vector<std::unique_ptr<Instruction>> &outInstructions);
+
+
+
 std::unique_ptr<Instruction>
 makeRandomInstruction(std::weak_ptr<Process> process, const std::string &name,
                       int maxDepth, std::uint64_t memorySize, std::uint64_t memPerFrame,

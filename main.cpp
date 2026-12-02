@@ -598,11 +598,20 @@ void consoleLoop() {
             {
                 std::lock_guard<std::mutex> lock(state->m);
                 auto it = state->processes.find(name);
-                if (it != state->processes.end()) {
-                    if (it->second->finished())
-                        alreadyFinished = true;
-                    p = it->second;
-                } else {
+                if (it != state->processes.end()) 
+                {
+                    if (it->second->accessedInvalidMemory) 
+                    {
+                        std::cout << "Process " << it->second->name
+                            << " shut down due to memory access violation error that occurred at "
+                            << it->second->accessViolationTimestamp << ". "
+                            << it->second->invalidMemoryAccessed << " invalid.\n";
+                    } 
+                    else if (it->second->finished())
+                        p = it->second;
+                } 
+                else 
+                {
                     p = insertNewProcess(name, memSize, *state);
                     created = true;
                 }

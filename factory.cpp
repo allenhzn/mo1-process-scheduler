@@ -43,10 +43,174 @@ std::vector<std::string_view> split(std::string_view str, char delim) {
     return result;
 }
 
+std::string trim(const std::string &s) {
+    size_t start = s.find_first_not_of(" \t\r\n");
+    if (start == std::string::npos) 
+        return "";
+    size_t end = s.find_last_not_of(" \t\r\n");
+    return s.substr(start, end - start + 1);
+}
+
+bool parseU16(const std::string &s, std::uint16_t &out) {
+    if (s.empty()) 
+        return false;
+    for (char c : s) {
+        if (!std::isdigit(static_cast<unsigned char>(c))) 
+            return false;
+    }
+    try {
+        unsigned long val = std::stoul(s);
+        if (val > 65535) 
+            return false;
+        out = static_cast<std::uint16_t>(val);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+VarChoice parseVarChoice(const std::string &token) {
+    std::uint16_t num = 0;
+    if (parseU16(token, num)) 
+        return VarChoice{num};
+    return VarChoice{token};
+}
+
+std::vector<std::string> splitStatements(const std::string &raw) {
+    std::vector<std::string> statements;
+    std::string current;
+    bool inQuotes = false;
+
+    for (char ch : raw) {
+        if (ch == '"') {
+            inQuotes = !inQuotes;
+            current += ch;
+        } else if (ch == ';' && !inQuotes) {
+            std::string cleaned = trim(current);
+            if (!cleaned.empty()) {
+                statements.push_back(cleaned);
+            }
+            current.clear();
+        } else {
+            current += ch;
+        }
+    }
+
+    // Check for an unclosed quote at the end of the string
+    if (inQuotes) {
+        return {}; // returning empty will fail statements.empty()
+    }
+
+    std::string cleaned = trim(current);
+    if (!cleaned.empty()) {
+        statements.push_back(cleaned);
+    }
+    return statements;
+}
+
+bool isValidVarName(const std::string &s) {
+    if (s.empty())
+        return false;
+
+    if (s.find_first_of(" \t\r\n") != std::string::npos)
+        return false;
+
+    unsigned char first = static_cast<unsigned char>(s[0]);
+    if (!std::isalpha(first) && s[0] != '_')
+        return false;
+    for (char ch : s) {
+        unsigned char c = static_cast<unsigned char>(ch);
+        if (!std::isalnum(c) && ch != '_')
+            return false;
+    }
+    return true;
+}
+
 } // namespace
 
 int randInt(int min, int max) {
     return std::uniform_int_distribution<int>(min, max)(rng());
+}
+
+bool parseCustomInstructions(
+    std::weak_ptr<Process> process,
+    const std::string &rawInstructions,
+    std::vector<std::unique_ptr<Instruction>> &outInstructions) {
+
+    std::vector<std::string> statements = splitStatements(rawInstructions);
+
+    if (statements.empty() || statements.size() > 50) {
+        return false;
+    }
+
+    for (const auto &stmt : statements) {
+        // Handle PRINT("msg" + var) or PRINT("msg")
+        if (stmt.rfind("PRINT", 0) == 0) {
+            size_t openParen = stmt.find('(');
+            size_t closeParen = stmt.rfind(')');
+            if (openParen == std::string::npos || closeParen == std::string::npos || closeParen <= openParen)
+                return false;
+
+            std::string inner = trim(stmt.substr(openParen + 1, closeParen - openParen - 1));
+            size_t q1 = inner.find('"');
+            size_t q2 = inner.find('"', q1 + 1);
+            if (q1 == std::string::npos || q2 == std::string::npos)
+                return false;
+
+            std::string stringComponent = inner.substr(q1 + 1, q2 - q1 - 1);
+            std::string plusWithVarComponent = trim(inner.substr(q2 + 1));
+
+            if (plusWithVarComponent.empty()) {
+                outInstructions.push_back(std::make_unique<PrintInstruction>(process, stringComponent));
+            } else if (plusWithVarComponent[0] == '+') {
+                std::string varName = trim(plusWithVarComponent.substr(1));
+                if (!isValidVarName(varName)) 
+                    return false;
+                outInstructions.push_back(std::make_unique<PrintInstruction>(process, stringComponent, varName));
+            } else {
+                return false;
+            }
+            continue;
+        }
+
+        // Tokenize space-separated instructions: DECLARE, ADD, SUB
+        std::istringstream iss(stmt);
+        std::vector<std::string> tokens;
+        std::string t;
+        while (iss >> t) 
+            tokens.push_back(t);
+
+        if (tokens.empty()) 
+            return false;
+
+        if (tokens[0] == "DECLARE" && tokens.size() == 3) {
+            if (!isValidVarName(tokens[1]))
+                return false;
+
+            std::uint16_t val = 0;
+            if (!parseU16(tokens[2], val)) 
+                return false;
+
+            outInstructions.push_back(
+                std::make_unique<DeclareInstruction>(process, Variable(tokens[1], val)));
+        } else if (tokens[0] == "ADD" && tokens.size() == 4) {
+            if (!isValidVarName(tokens[1]))
+                return false;
+
+            outInstructions.push_back(
+                std::make_unique<AddInstruction>(process, tokens[1], parseVarChoice(tokens[2]), parseVarChoice(tokens[3])));
+        } else if (tokens[0] == "SUB" && tokens.size() == 4) {
+            if (!isValidVarName(tokens[1]))
+                return false;
+                
+            outInstructions.push_back(
+                std::make_unique<SubInstruction>(process, tokens[1], parseVarChoice(tokens[2]), parseVarChoice(tokens[3])));
+        } else {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 std::unique_ptr<Instruction>
