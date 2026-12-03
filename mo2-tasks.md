@@ -1,6 +1,6 @@
 0. Fix the MO1 base first
 
-- [ ] Change the print message in factory.cpp to "Hello world from <name>!" (drop the word "process")
+- [x] Change the print message in factory.cpp to "Hello world from <name>!" (drop the word "process")
 - [ ] Add a separate state for "shut down by access violation" on Process, so it isn't treated as finished()
 - [x] Shrink the randVarName() pool (currently var1 to var256) so it fits the 32-variable cap
 
@@ -24,9 +24,9 @@
 - [x] Change screen -s <name> <size> to require a size, and print invalid memory allocation when it's out of range or not a power of 2
 - [x] Add screen -c <name> <size> "<instructions>": extract the quoted string from the raw line (not from splitTokens), split on ;, accept 1 to 50 instructions, and print invalid command otherwise
 - [x] Parse the user-typed instructions (DECLARE, ADD, and PRINT with + var) into Instruction objects
-- [ ] Parse the user-typed instructions (WRITE and READ) into Instruction objects
-- [ ] Update screen -r to print the access-violation message before the existing "not found" check
-- [ ] Add a main-menu process-smi (CPU util, memory used/total, memory util, processes with their memory)
+- [x] Parse the user-typed instructions (WRITE and READ) into Instruction objects
+- [x] Update screen -r to print the access-violation message before the existing "not found" check
+- [x] Add a main-menu process-smi (CPU util, memory used/total, memory util, processes with their memory)
 
 4. READ / WRITE without paging yet
 

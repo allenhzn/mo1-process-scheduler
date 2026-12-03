@@ -279,7 +279,7 @@ makeRandomInstruction(std::weak_ptr<Process> process, const std::string &name,
     case 0:
         return std::make_unique<PrintInstruction>(
             process,
-            customMsg ? *customMsg : "Hello world from process " + name + "!");
+            customMsg ? *customMsg : "Hello world from " + name + "!");
     case 1:
         return std::make_unique<DeclareInstruction>(
             process, Variable(randVarName(),
