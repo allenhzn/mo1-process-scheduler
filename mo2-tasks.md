@@ -50,7 +50,7 @@
 - [ ] Address translation: address → page number + offset → frame
 - [ ] Page fault handler: take a free frame, or pick a victim if none
 - [ ] Page replacement algorithm (FIFO is simplest)
-- [ ] Backing store: write evicted pages to csopesy-backing-store.txt and read them back on a fault
+- [x] Backing store: write evicted pages to csopesy-backing-store.txt and read them back on a fault
 - [ ] Free a process's frames when it finishes or is shut down
 - [ ] Make READ/WRITE use the real paged memory instead of the plain array
 - [ ] Make symbol-table accesses (DECLARE, etc.) also require page 0 to be resident
