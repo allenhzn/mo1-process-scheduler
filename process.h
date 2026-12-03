@@ -29,6 +29,7 @@ struct Process {
     std::string accessViolationTimestamp; // <HH:MM:SS> format
     std::string invalidMemoryAccessed;    // hex format
     int executingCore = -1;
+    std::vector<std::uint8_t> memory;
 
     VarMap vars;
     std::vector<std::unique_ptr<Instruction>> program;
@@ -43,6 +44,10 @@ struct Process {
                    std::uint16_t repeats);
     void addInstruction(std::unique_ptr<Instruction> instruction);
     void execInstruction();
+
+    bool readMem(std::uint32_t address, std::uint16_t &out) const;
+    bool writeMem(std::uint32_t address, std::uint16_t value);
+    void triggerAccessViolation(std::uint32_t address);
 
     bool finished() const { return frames.empty() && !accessedInvalidMemory; }
 

@@ -2,6 +2,10 @@
 #include "process.h"
 #include <iostream>
 #include <memory>
+#include <chrono>
+#include <ctime>
+#include <iomanip>
+#include <sstream>
 
 Process::Process(std::string name, std::uint64_t memorySize, std::uint64_t memPerFrame)
     : name(std::move(name)),
