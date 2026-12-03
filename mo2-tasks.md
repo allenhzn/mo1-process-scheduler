@@ -30,11 +30,11 @@
 
 4. READ / WRITE without paging yet
 
-- [ ] Create ReadInstruction and WriteInstruction in instructions.h/.cpp, including getLOC()
-- [ ] Parse hex addresses (0x500)
-- [ ] Back them with a simple per-process array so you can test them in isolation
-- [ ] Out-of-range address → mark the process as shut down, record the time and address, release the core in cpuTick
-- [ ] Add READ/WRITE to makeRandomInstruction (update the randInt range) so scheduler-start generates them
+- [x] Create ReadInstruction and WriteInstruction in instructions.h/.cpp, including getLOC()
+- [x] Parse hex addresses (0x500)
+- [x] Back them with a simple per-process array so you can test them in isolation
+- [x] Out-of-range address → mark the process as shut down, record the time and address, release the core in cpuTick
+- [x] Add READ/WRITE to makeRandomInstruction (update the randInt range) so scheduler-start generates them
 
 5. vmstat counters
 
