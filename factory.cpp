@@ -273,7 +273,7 @@ std::unique_ptr<Instruction>
 makeRandomInstruction(std::weak_ptr<Process> process, const std::string &name,
                       int maxDepth, std::uint64_t memorySize, std::uint64_t memPerFrame,
                       std::optional<std::string> customMsg) {
-    int choice = randInt(0, maxDepth > 0 ? 5 : 4);
+    int choice = randInt(0, maxDepth > 0 ? 7 : 6);
     // only generates FOR instructions up to the maximum recursion depth
     switch (choice) {
     case 0:
@@ -293,6 +293,14 @@ makeRandomInstruction(std::weak_ptr<Process> process, const std::string &name,
     case 4:
         return std::make_unique<SleepInstruction>(
             process, static_cast<std::uint8_t>(randInt(1, 5)));
+    case 5:
+        return std::make_unique<WriteInstruction>(
+            process, static_cast<std::uint32_t>(randInt(0, static_cast<int>(memorySize / 2) - 1) * 2),
+            randOperand());
+    case 6:
+        return std::make_unique<ReadInstruction>(
+            process, randVarName(),
+            static_cast<std::uint32_t>(randInt(0, static_cast<int>(memorySize / 2) - 1) * 2));
     default: {
         std::vector<std::unique_ptr<Instruction>> body;
         int n = randInt(1, 3);
