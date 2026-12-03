@@ -122,15 +122,27 @@ WriteInstruction::WriteInstruction(std::weak_ptr<Process> process,
     : Instruction(std::move(process)), address(address), value(std::move(value)) {}
 
 void WriteInstruction::execute() {
-    // TODO: back with per-process memory bounds check + access violation
+    if (auto p = process.lock()) {
+        std::uint16_t v = std::holds_alternative<std::string>(value)
+                              ? p->getVar(std::get<std::string>(value))
+                              : std::get<std::uint16_t>(value);
+        if (!p->writeMem(address, v))
+            p->triggerAccessViolation(address);
+    }
 }
-
 ReadInstruction::ReadInstruction(std::weak_ptr<Process> process,
                                  std::string var, std::uint32_t address)
     : Instruction(std::move(process)), var(std::move(var)), address(address) {}
 
 void ReadInstruction::execute() {
-    // TODO: back with per-process memorybounds check + access violation
+    if (auto p = process.lock()) {
+        std::uint16_t v = 0;
+        if (!p->readMem(address, v)) {
+            p->triggerAccessViolation(address);
+            return;
+        }
+        p->setVar(var, v);
+    }
 }
 
 ForInstruction::ForInstruction(std::weak_ptr<Process> process,

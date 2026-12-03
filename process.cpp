@@ -10,9 +10,41 @@
 Process::Process(std::string name, std::uint64_t memorySize, std::uint64_t memPerFrame)
     : name(std::move(name)),
       memorySize(memorySize),
-      numPages(memPerFrame > 0 ? memorySize / memPerFrame : 0) {}
+      numPages(memPerFrame > 0 ? memorySize / memPerFrame : 0),
+      memory(memorySize, 0) {}
+
+bool Process::readMem(std::uint32_t address, std::uint16_t &out) const {
+    if (static_cast<std::uint64_t>(address) + 2 > memory.size())
+        return false;
+    out = static_cast<std::uint16_t>(memory[address] | (memory[address + 1] << 8));
+    return true;
+}
+
+bool Process::writeMem(std::uint32_t address, std::uint16_t value) {
+    if (static_cast<std::uint64_t>(address) + 2 > memory.size())
+        return false;
+    memory[address] = static_cast<std::uint8_t>(value & 0xFF);
+    memory[address + 1] = static_cast<std::uint8_t>(value >> 8);
+    return true;
+}
+
+void Process::triggerAccessViolation(std::uint32_t address) {
+    accessedInvalidMemory = true;
+
+    std::time_t now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm local = *std::localtime(&now);
+    std::ostringstream time;
+    time << std::put_time(&local, "%H:%M:%S");
+    accessViolationTimestamp = time.str();
+
+    std::ostringstream addr;
+    addr << "0x" << std::hex << address;
+    invalidMemoryAccessed = addr.str();
+}
 
 void Process::execInstruction() {
+    if (accessedInvalidMemory)
+        return;
     while (!frames.empty()) {
         Frame &f = frames.back();
         Instruction *i = (*f.body)[f.next_instruction].get();
@@ -22,6 +54,8 @@ void Process::execInstruction() {
 
         bool control = i->isControl();
         i->execute();
+        if (accessedInvalidMemory)
+            return;
         if (!control) {
             executedLOC++;
         }
