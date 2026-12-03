@@ -1,6 +1,7 @@
 #include "factory.h"
 #include "instructions.h"
 #include "process.h"
+#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cstddef>
@@ -10,6 +11,7 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <variant>
 #include <thread>
 #include <vector>
 
@@ -74,6 +76,16 @@ VarChoice parseVarChoice(const std::string &token) {
     if (parseU16(token, num)) 
         return VarChoice{num};
     return VarChoice{token};
+}
+
+bool parseHexAddress(const std::string &s, std::uint32_t &out) {
+    if (s.size() < 3 || s.size() > 10 || s[0] != '0' || (s[1] != 'x' && s[1] != 'X'))
+        return false;
+    for (std::size_t i = 2; i < s.size(); i++)
+        if (!std::isxdigit(static_cast<unsigned char>(s[i])))
+            return false;
+    out = static_cast<std::uint32_t>(std::stoul(s.substr(2), nullptr, 16));
+    return true;
 }
 
 std::vector<std::string> splitStatements(const std::string &raw) {
@@ -169,6 +181,48 @@ bool parseCustomInstructions(
                 outInstructions.push_back(std::make_unique<PrintInstruction>(process, stringComponent, varName));
             } else {
                 return false;
+            }
+            continue;
+        }
+
+        bool isWrite = stmt.rfind("WRITE", 0) == 0;
+        bool isRead = stmt.rfind("READ", 0) == 0;
+        if (isWrite || isRead) {
+            std::string rest = trim(stmt.substr(isWrite ? 5 : 4));
+            if (rest.empty())
+                return false;
+            if (rest.front() == '(') {
+                if (rest.back() != ')')
+                    return false;
+                rest = rest.substr(1, rest.size() - 2);
+            } else if (stmt[isWrite ? 5 : 4] != ' ' && stmt[isWrite ? 5 : 4] != '\t') {
+                return false;
+            }
+            for (char &ch : rest)
+                if (ch == ',')
+                    ch = ' ';
+
+            std::istringstream args(rest);
+            std::vector<std::string> a;
+            std::string tok;
+            while (args >> tok)
+                a.push_back(tok);
+            if (a.size() != 2)
+                return false;
+
+            std::uint32_t addr = 0;
+            if (isWrite) {
+                if (!parseHexAddress(a[0], addr))
+                    return false;
+                VarChoice val = parseVarChoice(a[1]);
+                if (std::holds_alternative<std::string>(val)
+                    && !isValidVarName(std::get<std::string>(val)))
+                    return false;
+                outInstructions.push_back(std::make_unique<WriteInstruction>(process, addr, val));
+            } else {
+                if (!isValidVarName(a[0]) || !parseHexAddress(a[1], addr))
+                    return false;
+                outInstructions.push_back(std::make_unique<ReadInstruction>(process, a[0], addr));
             }
             continue;
         }
