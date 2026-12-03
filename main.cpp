@@ -427,6 +427,53 @@ void setGenerating(SharedState &s, bool on) {
     s.generating = on;
 }
 
+// memory in use, in bytes. no frame table yet (section 6), so for now this is the
+// total size of the processes currently on a core, capped at max-overall-mem.
+// swap this for (frames in use * mem-per-frame) once the memory manager exists
+std::uint64_t memoryUsedBytes(const SharedState &s) {
+    std::uint64_t used = 0;
+    for (const auto &core : s.cores)
+        if (core.currentProcess)
+            used += core.currentProcess->memorySize;
+    return std::min(used, s.config.max_overall_mem);
+}
+
+void writeProcessSmi(std::ostream &out, const SharedState &s) {
+    const std::string thin(44, '-');
+    const std::string thick(44, '=');
+
+    std::size_t busy = 0;
+    std::ostringstream procs;
+    for (const auto &core : s.cores) {
+        if (auto p = core.currentProcess) {
+            busy++;
+            procs << p->name << " " << p->memorySize << "B\n";
+        }
+    }
+
+    std::uint64_t used = memoryUsedBytes(s);
+    std::uint64_t total = s.config.max_overall_mem;
+
+    out << thin << "\n"
+        << "| PROCESS-SMI V01.00 Driver Version: 01.00 |\n"
+        << thin << "\n"
+        << "CPU-Util: " << static_cast<int>(100.0 * busy / s.cores.size()) << "%\n"
+        << "Memory Usage: " << used << "B / " << total << "B\n"
+        << "Memory Util: " << static_cast<int>(100.0 * used / total) << "%\n"
+        << "\n" << thick << "\n"
+        << "Running processes and memory usage:\n"
+        << thin << "\n"
+        << procs.str()
+        << thin << "\n";
+}
+
+std::string buildProcessSmi(SharedState &s) {
+    std::ostringstream out;
+    std::lock_guard<std::mutex> lock(s.m);
+    writeProcessSmi(out, s);
+    return out.str();
+}
+
 std::string buildReport(SharedState &s) {
     std::ostringstream out;
     std::lock_guard<std::mutex> lock(s.m);
@@ -504,7 +551,7 @@ void consoleLoop() {
 
         static const std::vector<std::string> noArgCommands = {
             "exit", "initialize", "scheduler-start", "scheduler-stop",
-            "report-util"};
+            "report-util", "process-smi"};
         if (tokens.size() > 1
             && std::find(noArgCommands.begin(), noArgCommands.end(), cmd)
                    != noArgCommands.end()) {
@@ -548,6 +595,11 @@ void consoleLoop() {
         if (cmd == "scheduler-stop") {
             setGenerating(*state, false);
             std::cout << "Scheduler stopped: no longer generating processes.\n";
+            continue;
+        }
+
+        if (cmd == "process-smi") {
+            std::cout << buildProcessSmi(*state);
             continue;
         }
 
