@@ -164,6 +164,8 @@ bool parseCustomInstructions(
                 return false;
 
             std::string inner = trim(stmt.substr(openParen + 1, closeParen - openParen - 1));
+            for (size_t pos = 0; (pos = inner.find("\\\"", pos)) != std::string::npos; pos++)
+                inner.erase(pos, 1);
             size_t q1 = inner.find('"');
             size_t q2 = inner.find('"', q1 + 1);
             if (q1 == std::string::npos || q2 == std::string::npos)
