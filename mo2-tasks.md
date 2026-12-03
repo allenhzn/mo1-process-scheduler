@@ -38,10 +38,10 @@
 
 5. vmstat counters
 
-- [ ] Add idle, active and total CPU tick counters to SharedState
-- [ ] Update them in the cpuTick core loop (no process = idle, instruction executed = active). Decide whether delay ticks count as active
-- [ ] Add paged-in and paged-out counters (they'll stay at 0 until step 6)
-- [ ] Implement vmstat at the main menu
+- [x] Add idle, active and total CPU tick counters to SharedState
+- [x] Update them in the cpuTick core loop (no process = idle, instruction executed = active). Decide whether delay ticks count as active
+- [x] Add paged-in and paged-out counters (they'll stay at 0 until step 6)
+- [x] Implement vmstat at the main menu
 
 6. Memory manager (the hard part)
 

@@ -222,6 +222,12 @@ struct SharedState {
     std::atomic<bool> running{true};
     std::atomic<bool> generating{false};
 
+    std::uint64_t idleCpuTicks = 0;
+    std::uint64_t activeCpuTicks = 0;
+    std::uint64_t totalCpuTicks = 0;
+    std::uint64_t pagesPagedIn = 0;
+    std::uint64_t pagesPagedOut = 0;
+
     explicit SharedState(Config cfg) : config(std::move(cfg)) {}
 };
 
@@ -252,8 +258,12 @@ void cpuTick(SharedState &s) {
     // assign processes to active cores
 
     for (auto &core : s.cores) {
-        if (!core.currentProcess)
+        s.totalCpuTicks++;
+        if (!core.currentProcess) {
+            s.idleCpuTicks++;
             continue;
+        }
+        s.activeCpuTicks++;
 
         bool release = false;
         bool didExecute = false;
@@ -474,6 +484,29 @@ std::string buildProcessSmi(SharedState &s) {
     return out.str();
 }
 
+void writeVmstat(std::ostream &out, const SharedState &s) {
+    std::uint64_t totalMem = s.config.max_overall_mem;
+    std::uint64_t usedMem = memoryUsedBytes(s); 
+    // using memoryUsedBytes(s) for now until we get the frame table in section 6
+    std::uint64_t freeMem = totalMem - usedMem;
+
+    out << std::setw(12) << totalMem << " B total memory\n"
+        << std::setw(12) << usedMem << " B used memory\n"
+        << std::setw(12) << freeMem << " B free memory\n"
+        << std::setw(12) << s.idleCpuTicks << " idle cpu ticks\n"
+        << std::setw(12) << s.activeCpuTicks << " active cpu ticks\n"
+        << std::setw(12) << s.totalCpuTicks << " total cpu ticks\n"
+        << std::setw(12) << s.pagesPagedIn << " pages paged in\n"
+        << std::setw(12) << s.pagesPagedOut << " pages paged out\n";
+}
+
+std::string buildVmstat(SharedState &s) {
+    std::ostringstream out;
+    std::lock_guard<std::mutex> lock(s.m);
+    writeVmstat(out, s);
+    return out.str();
+}
+
 std::string buildReport(SharedState &s) {
     std::ostringstream out;
     std::lock_guard<std::mutex> lock(s.m);
@@ -551,7 +584,7 @@ void consoleLoop() {
 
         static const std::vector<std::string> noArgCommands = {
             "exit", "initialize", "scheduler-start", "scheduler-stop",
-            "report-util", "process-smi"};
+            "report-util", "process-smi", "vmstat"};
         if (tokens.size() > 1
             && std::find(noArgCommands.begin(), noArgCommands.end(), cmd)
                    != noArgCommands.end()) {
@@ -600,6 +633,11 @@ void consoleLoop() {
 
         if (cmd == "process-smi") {
             std::cout << buildProcessSmi(*state);
+            continue;
+        }
+
+        if (cmd == "vmstat") {
+            std::cout << buildVmstat(*state);
             continue;
         }
 
