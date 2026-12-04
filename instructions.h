@@ -29,6 +29,9 @@ struct Instruction {
     virtual void execute() = 0;
     virtual std::uint64_t getLOC() = 0;
     virtual bool isControl() const { return false; }
+    virtual std::vector<std::uint32_t> requiredPages(const Process &) const {
+        return {};
+    }
     // control = start of for loop instead of an instruction that takes a tick
     // this way it instantly moves to the inside of the for loop and executes the first instruction in the same tick
 };
@@ -40,6 +43,7 @@ struct PrintInstruction : Instruction {
                      std::optional<std::string> varName = std::nullopt);
     void execute() override;
     std::uint64_t getLOC() override;
+    std::vector<std::uint32_t> requiredPages(const Process &p) const override;
 };
 
 struct DeclareInstruction : Instruction {
@@ -47,6 +51,7 @@ struct DeclareInstruction : Instruction {
     DeclareInstruction(std::weak_ptr<Process> process, Variable var);
     void execute() override;
     std::uint64_t getLOC() override;
+    std::vector<std::uint32_t> requiredPages(const Process &p) const override;
 };
 
 struct AddInstruction : Instruction {
@@ -57,6 +62,7 @@ struct AddInstruction : Instruction {
                    VarChoice var2, VarChoice var3);
     void execute() override;
     std::uint64_t getLOC() override;
+    std::vector<std::uint32_t> requiredPages(const Process &p) const override;
 };
 
 struct SubInstruction : Instruction {
@@ -67,6 +73,7 @@ struct SubInstruction : Instruction {
                    VarChoice var2, VarChoice var3);
     void execute() override;
     std::uint64_t getLOC() override;
+    std::vector<std::uint32_t> requiredPages(const Process &p) const override;
 };
 
 struct SleepInstruction : Instruction {
@@ -83,6 +90,7 @@ struct WriteInstruction : Instruction {
                      VarChoice value);
     void execute() override;
     std::uint64_t getLOC() override;
+    std::vector<std::uint32_t> requiredPages(const Process &p) const override;
 };
 
 struct ReadInstruction : Instruction {
@@ -92,6 +100,7 @@ struct ReadInstruction : Instruction {
                     std::uint32_t address);
     void execute() override;
     std::uint64_t getLOC() override;
+    std::vector<std::uint32_t> requiredPages(const Process &p) const override;
 };
 
 struct ForInstruction : Instruction {

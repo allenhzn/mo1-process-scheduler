@@ -22,6 +22,52 @@ std::uint64_t SleepInstruction::getLOC() { return 1; }
 std::uint64_t WriteInstruction::getLOC() { return 1; }
 std::uint64_t ReadInstruction::getLOC() { return 1; }
 
+namespace {
+void addUniquePage(std::vector<std::uint32_t> &pages, std::uint32_t page) {
+    if (std::find(pages.begin(), pages.end(), page) == pages.end())
+        pages.push_back(page);
+}
+} // namespace
+
+std::vector<std::uint32_t> PrintInstruction::requiredPages(const Process &) const {
+    if (varName.has_value())
+        return {0};
+    return {};
+}
+
+std::vector<std::uint32_t> DeclareInstruction::requiredPages(const Process &) const {
+    return {0};
+}
+
+std::vector<std::uint32_t> AddInstruction::requiredPages(const Process &) const {
+    return {0};
+}
+
+std::vector<std::uint32_t> SubInstruction::requiredPages(const Process &) const {
+    return {0};
+}
+
+std::vector<std::uint32_t> WriteInstruction::requiredPages(const Process &p) const {
+    if (static_cast<std::uint64_t>(address) + 2 > p.memorySize || p.memPerFrame == 0)
+        return {};
+    std::vector<std::uint32_t> pages;
+    if (std::holds_alternative<std::string>(value))
+        addUniquePage(pages, 0);
+    addUniquePage(pages, address / p.memPerFrame);
+    addUniquePage(pages, (address + 1) / p.memPerFrame);
+    return pages;
+}
+
+std::vector<std::uint32_t> ReadInstruction::requiredPages(const Process &p) const {
+    if (static_cast<std::uint64_t>(address) + 2 > p.memorySize || p.memPerFrame == 0)
+        return {};
+    std::vector<std::uint32_t> pages;
+    addUniquePage(pages, 0);
+    addUniquePage(pages, address / p.memPerFrame);
+    addUniquePage(pages, (address + 1) / p.memPerFrame);
+    return pages;
+}
+
 PrintInstruction::PrintInstruction(std::weak_ptr<Process> process,
                                    std::string msg,
                                    std::optional<std::string> varName)

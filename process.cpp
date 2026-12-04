@@ -1,5 +1,7 @@
 #include "instructions.h"
+#include "memory.h"
 #include "process.h"
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <chrono>
@@ -9,23 +11,33 @@
 
 Process::Process(std::string name, std::uint64_t memorySize, std::uint64_t memPerFrame)
     : name(std::move(name)),
-      memorySize(memorySize),
-      numPages(memPerFrame > 0 ? memorySize / memPerFrame : 0),
-      memory(memorySize, 0) {}
+      memorySize(static_cast<std::uint32_t>(memorySize)),
+      memPerFrame(static_cast<std::uint32_t>(memPerFrame)),
+      numPages(memPerFrame > 0
+                   ? static_cast<std::uint32_t>(
+                         std::max<std::uint64_t>(1, (memorySize + memPerFrame - 1) / memPerFrame))
+                   : 1),
+      pageTable(numPages) {}
 
 bool Process::readMem(std::uint32_t address, std::uint16_t &out) const {
-    if (static_cast<std::uint64_t>(address) + 2 > memory.size())
+    if (!memMgr)
         return false;
-    out = static_cast<std::uint16_t>(memory[address] | (memory[address + 1] << 8));
-    return true;
+    return memMgr->readUint16(*this, address, out);
 }
 
 bool Process::writeMem(std::uint32_t address, std::uint16_t value) {
-    if (static_cast<std::uint64_t>(address) + 2 > memory.size())
+    if (!memMgr)
         return false;
-    memory[address] = static_cast<std::uint8_t>(value & 0xFF);
-    memory[address + 1] = static_cast<std::uint8_t>(value >> 8);
-    return true;
+    return memMgr->writeUint16(*this, address, value);
+}
+
+std::size_t Process::residentPages() const {
+    std::size_t count = 0;
+    for (const auto &pte : pageTable) {
+        if (pte.valid)
+            count++;
+    }
+    return count;
 }
 
 void Process::triggerAccessViolation(std::uint32_t address) {
@@ -42,12 +54,24 @@ void Process::triggerAccessViolation(std::uint32_t address) {
     invalidMemoryAccessed = addr.str();
 }
 
-void Process::execInstruction() {
+ExecResult Process::execInstruction(MemoryManager *mgr) {
+    if (mgr)
+        memMgr = mgr;
     if (accessedInvalidMemory)
-        return;
+        return ExecResult::AccessViolation;
     while (!frames.empty()) {
         Frame &f = frames.back();
         Instruction *i = (*f.body)[f.next_instruction].get();
+
+        if (memMgr) {
+            for (std::uint32_t page : i->requiredPages(*this)) {
+                if (page < pageTable.size() && !pageTable[page].valid) {
+                    lastFaultPage = page;
+                    return ExecResult::PageFault;
+                }
+            }
+        }
+
         f.next_instruction++;
         // increase before execution because the ForInstruction can add frames
         // and shift the frame list to make the index inaccurate
@@ -55,15 +79,16 @@ void Process::execInstruction() {
         bool control = i->isControl();
         i->execute();
         if (accessedInvalidMemory)
-            return;
+            return ExecResult::AccessViolation;
         if (!control) {
             executedLOC++;
         }
         cleanupFrames();
         if (!control) {
-            return;
+            return ExecResult::Executed;
         }
     }
+    return ExecResult::Executed;
 }
 
 void Process::cleanupFrames() {

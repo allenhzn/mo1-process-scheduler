@@ -1,6 +1,7 @@
 #include "core.h"
 #include "factory.h"
 #include "instructions.h"
+#include "memory.h"
 #include "process.h"
 #include <algorithm>
 #include <atomic>
@@ -33,6 +34,7 @@ struct Config {
     std::uint64_t mem_per_frame;      // 2^6 - 2^16
     std::uint64_t min_mem_per_proc;   // 2^6 - 2^16
     std::uint64_t max_mem_per_proc;   // 2^6 - 2^16
+    std::uint64_t num_frames;         // max_overall_mem / mem_per_frame
     bool strict_quantum = false;
     // ok added this because of the quantum behavior with round robin and the instruction delay
     // strict means round robin can preempt during instruction delay, false means it only preempts after
@@ -204,6 +206,8 @@ std::optional<Config> loadConfig(const std::string &path) {
         return std::nullopt;
     }
 
+    cfg.num_frames = cfg.max_overall_mem / cfg.mem_per_frame;
+
     return cfg;
 }
 
@@ -217,12 +221,18 @@ struct SharedState {
 
     std::vector<Core> cores;
     Config config;
+    MemoryManager mem;
     std::uint64_t tick = 0;
+    std::uint64_t idleTicks = 0;
+    std::uint64_t activeTicks = 0;
+    std::uint64_t totalTicks = 0;
     std::uint64_t nextProcessId = 0;
     std::atomic<bool> running{true};
     std::atomic<bool> generating{false};
 
-    explicit SharedState(Config cfg) : config(std::move(cfg)) {}
+    explicit SharedState(Config cfg)
+        : config(std::move(cfg)),
+          mem(config.max_overall_mem, config.mem_per_frame) {}
 };
 
 void assignIdleCores(SharedState &s) {
@@ -252,8 +262,12 @@ void cpuTick(SharedState &s) {
     // assign processes to active cores
 
     for (auto &core : s.cores) {
-        if (!core.currentProcess)
+        s.totalTicks++;
+        if (!core.currentProcess) {
+            s.idleTicks++;
             continue;
+        }
+        s.activeTicks++;
 
         bool release = false;
         bool didExecute = false;
@@ -264,17 +278,23 @@ void cpuTick(SharedState &s) {
             // final verdict uhhh yeah the delay burns a quantum why not lol
         } else {
             didExecute = true;
-            p->execInstruction();
-            core.executionDelay = s.config.delays_per_exec;
+            ExecResult res = p->execInstruction(&s.mem);
             core.quantumUsed++;
-            if (p->accessedInvalidMemory) { 
-                release = true; 
-            } else if (p->finished()) {
-                s.finished.push_back(p);
-                release = true;
-            } else if (p->sleepTicks > 0) {
-                s.sleeping.push_back(p);
-                release = true;
+            if (res == ExecResult::PageFault) {
+                s.mem.handlePageFault(p, p->lastFaultPage);
+            } else {
+                core.executionDelay = s.config.delays_per_exec;
+                if (p->accessedInvalidMemory) {
+                    s.mem.freeProcessFrames(p);
+                    release = true;
+                } else if (p->finished()) {
+                    s.mem.freeProcessFrames(p);
+                    s.finished.push_back(p);
+                    release = true;
+                } else if (p->sleepTicks > 0) {
+                    s.sleeping.push_back(p);
+                    release = true;
+                }
             }
         }
 
@@ -427,15 +447,8 @@ void setGenerating(SharedState &s, bool on) {
     s.generating = on;
 }
 
-// memory in use, in bytes. no frame table yet (section 6), so for now this is the
-// total size of the processes currently on a core, capped at max-overall-mem.
-// swap this for (frames in use * mem-per-frame) once the memory manager exists
 std::uint64_t memoryUsedBytes(const SharedState &s) {
-    std::uint64_t used = 0;
-    for (const auto &core : s.cores)
-        if (core.currentProcess)
-            used += core.currentProcess->memorySize;
-    return std::min(used, s.config.max_overall_mem);
+    return s.mem.usedBytes();
 }
 
 void writeProcessSmi(std::ostream &out, const SharedState &s) {
@@ -445,9 +458,14 @@ void writeProcessSmi(std::ostream &out, const SharedState &s) {
     std::size_t busy = 0;
     std::ostringstream procs;
     for (const auto &core : s.cores) {
-        if (auto p = core.currentProcess) {
+        if (core.currentProcess)
             busy++;
-            procs << p->name << " " << p->memorySize << "B\n";
+    }
+    for (const auto &kv : s.processes) {
+        const auto &p = kv.second;
+        std::size_t resPages = p->residentPages();
+        if (resPages > 0) {
+            procs << p->name << " " << (resPages * s.config.mem_per_frame) << "B\n";
         }
     }
 
@@ -471,6 +489,28 @@ std::string buildProcessSmi(SharedState &s) {
     std::ostringstream out;
     std::lock_guard<std::mutex> lock(s.m);
     writeProcessSmi(out, s);
+    return out.str();
+}
+
+void writeVmstat(std::ostream &out, const SharedState &s) {
+    std::uint64_t total = s.config.max_overall_mem;
+    std::uint64_t used = memoryUsedBytes(s);
+    std::uint64_t freeMem = total > used ? total - used : 0;
+
+    out << "Total memory: " << total << " B\n"
+        << "Used memory: " << used << " B\n"
+        << "Free memory: " << freeMem << " B\n"
+        << "Idle cpu ticks: " << s.idleTicks << "\n"
+        << "Active cpu ticks: " << s.activeTicks << "\n"
+        << "Total cpu ticks: " << s.totalTicks << "\n"
+        << "Num paged in: " << s.mem.pagedIn() << "\n"
+        << "Num paged out: " << s.mem.pagedOut() << "\n";
+}
+
+std::string buildVmstat(SharedState &s) {
+    std::ostringstream out;
+    std::lock_guard<std::mutex> lock(s.m);
+    writeVmstat(out, s);
     return out.str();
 }
 
@@ -551,7 +591,7 @@ void consoleLoop() {
 
         static const std::vector<std::string> noArgCommands = {
             "exit", "initialize", "scheduler-start", "scheduler-stop",
-            "report-util", "process-smi"};
+            "report-util", "process-smi", "vmstat"};
         if (tokens.size() > 1
             && std::find(noArgCommands.begin(), noArgCommands.end(), cmd)
                    != noArgCommands.end()) {
@@ -600,6 +640,11 @@ void consoleLoop() {
 
         if (cmd == "process-smi") {
             std::cout << buildProcessSmi(*state);
+            continue;
+        }
+
+        if (cmd == "vmstat") {
+            std::cout << buildVmstat(*state);
             continue;
         }
 

@@ -8,7 +8,21 @@
 #include <vector>
 
 struct Instruction;
+class MemoryManager;
 using VarMap = std::unordered_map<std::string, std::uint16_t>;
+
+struct PageTableEntry {
+    std::uint32_t frame = 0;
+    bool valid = false;
+    bool dirty = false;
+    bool swapped = false;
+};
+
+enum class ExecResult {
+    Executed,
+    PageFault,
+    AccessViolation
+};
 
 struct Frame {
     std::vector<std::unique_ptr<Instruction>> *body; // for loop instructions
@@ -24,12 +38,15 @@ struct Process {
     std::uint64_t executedLOC = 0;
     std::tm creationTime;
     std::uint32_t memorySize = 0;
+    std::uint32_t memPerFrame = 0;
     std::uint32_t numPages = 0;
     bool accessedInvalidMemory = false;
     std::string accessViolationTimestamp; // <HH:MM:SS> format
     std::string invalidMemoryAccessed;    // hex format
     int executingCore = -1;
-    std::vector<std::uint8_t> memory;
+    std::vector<PageTableEntry> pageTable;
+    std::uint32_t lastFaultPage = 0;
+    MemoryManager *memMgr = nullptr;
 
     VarMap vars;
     std::vector<std::unique_ptr<Instruction>> program;
@@ -43,11 +60,12 @@ struct Process {
     void pushFrame(std::vector<std::unique_ptr<Instruction>> &body,
                    std::uint16_t repeats);
     void addInstruction(std::unique_ptr<Instruction> instruction);
-    void execInstruction();
+    ExecResult execInstruction(MemoryManager *mgr = nullptr);
 
     bool readMem(std::uint32_t address, std::uint16_t &out) const;
     bool writeMem(std::uint32_t address, std::uint16_t value);
     void triggerAccessViolation(std::uint32_t address);
+    std::size_t residentPages() const;
 
     bool finished() const { return frames.empty() && !accessedInvalidMemory; }
 

@@ -1,14 +1,14 @@
 0. Fix the MO1 base first
 
 - [x] Change the print message in factory.cpp to "Hello world from <name>!" (drop the word "process")
-- [ ] Add a separate state for "shut down by access violation" on Process, so it isn't treated as finished()
+- [x] Add a separate state for "shut down by access violation" on Process, so it isn't treated as finished()
 - [x] Shrink the randVarName() pool (currently var1 to var256) so it fits the 32-variable cap
 
 1. Config (main.cpp)
 
 - [x] Add max-overall-mem, mem-per-frame, min-mem-per-proc and max-mem-per-proc to the keys list in loadConfig
 - [x] Validate each one: power of 2, within 2^6 to 2^16
-- [ ] Compute numFrames = max-overall-mem / mem-per-frame (place somewhere)
+- [x] Compute numFrames = max-overall-mem / mem-per-frame (place somewhere)
 - [x] Update config.txt and its documentation text
 
 2. Process data (process.h)
@@ -38,34 +38,34 @@
 
 5. vmstat counters
 
-- [ ] Add idle, active and total CPU tick counters to SharedState
-- [ ] Update them in the cpuTick core loop (no process = idle, instruction executed = active). Decide whether delay ticks count as active
-- [ ] Add paged-in and paged-out counters (they'll stay at 0 until step 6)
-- [ ] Implement vmstat at the main menu
+- [x] Add idle, active and total CPU tick counters to SharedState
+- [x] Update them in the cpuTick core loop (no process = idle, instruction executed = active). Decide whether delay ticks count as active
+- [x] Add paged-in and paged-out counters (they'll stay at 0 until step 6)
+- [x] Implement vmstat at the main menu
 
 6. Memory manager (the hard part)
 
-- [ ] Frame table: for each frame, free or owned by (process, page)
-- [ ] Per-process page table: page → frame, plus valid and dirty flags
-- [ ] Address translation: address → page number + offset → frame
-- [ ] Page fault handler: take a free frame, or pick a victim if none
-- [ ] Page replacement algorithm (FIFO is simplest)
-- [ ] Backing store: write evicted pages to csopesy-backing-store.txt and read them back on a fault
-- [ ] Free a process's frames when it finishes or is shut down
-- [ ] Make READ/WRITE use the real paged memory instead of the plain array
-- [ ] Make symbol-table accesses (DECLARE, etc.) also require page 0 to be resident
+- [x] Frame table: for each frame, free or owned by (process, page)
+- [x] Per-process page table: page → frame, plus valid and dirty flags
+- [x] Address translation: address → page number + offset → frame
+- [x] Page fault handler: take a free frame, or pick a victim if none
+- [x] Page replacement algorithm (FIFO is simplest)
+- [x] Backing store: write evicted pages to csopesy-backing-store.txt and read them back on a fault
+- [x] Free a process's frames when it finishes or is shut down
+- [x] Make READ/WRITE use the real paged memory instead of the plain array
+- [x] Make symbol-table accesses (DECLARE, etc.) also require page 0 to be resident
 
 7. Scheduler integration (process.cpp / cpuTick)
 
-- [ ] Check page residency before next_instruction++ in execInstruction, so a faulting instruction is retried instead of skipped
-- [ ] Handle faults only while the process is on a core (inside cpuTick)
-- [ ] Decide what a fault costs (a tick or more) and how it interacts with the quantum and delays-per-exec
-- [ ] Give scheduler-start processes a random memory size between min-mem-per-proc and max-mem-per-proc
-- [ ] Hook the real paging counters into vmstat and process-smi
+- [x] Check page residency before next_instruction++ in execInstruction, so a faulting instruction is retried instead of skipped
+- [x] Handle faults only while the process is on a core (inside cpuTick)
+- [x] Decide what a fault costs (a tick or more) and how it interacts with the quantum and delays-per-exec
+- [x] Give scheduler-start processes a random memory size between min-mem-per-proc and max-mem-per-proc
+- [x] Hook the real paging counters into vmstat and process-smi
 
 8. Testing and submission
 
-- [ ] Test: memory full, many processes, access violations, more than 32 variables, bad screen -c input, an invalid size in screen -s
-- [ ] Re-test with different config values (the quiz changes parameters without recompiling)
-- [ ] Update the README with the full build command (all four .cpp files) and a note that it needs C++17, threads, and config.txt in the working directory
+- [x] Test: memory full, many processes, access violations, more than 32 variables, bad screen -c input, an invalid size in screen -s
+- [x] Re-test with different config values (the quiz changes parameters without recompiling)
+- [x] Update the README with the full build command (all four .cpp files) and a note that it needs C++17, threads, and config.txt in the working directory
 - [ ] PPT: command recognition, process representation and memory addressing, scheduler, demand paging and backing store
