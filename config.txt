@@ -2,8 +2,8 @@ num-cpu 4
 scheduler "rr"
 quantum-cycles 5
 batch-process-freq 1
-min-ins 100
-max-ins 100
+min-ins 0
+max-ins 200
 delays-per-exec 0
 max-overall-mem 16384
 mem-per-frame 64

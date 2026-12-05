@@ -30,21 +30,6 @@ VarChoice randOperand() {
     return VarChoice{static_cast<std::uint16_t>(randInt(0, 100))};
 }
 
-std::vector<std::string_view> split(std::string_view str, char delim) {
-    std::vector<std::string_view> result;
-    size_t start = 0;
-    size_t end = str.find(delim);
-
-    while (end != std::string_view::npos) {
-        result.push_back(str.substr(start, end - start));
-        start = end + 1;
-        end = str.find(delim, start);
-    }
-
-    result.push_back(str.substr(start));
-    return result;
-}
-
 std::string trim(const std::string &s) {
     size_t start = s.find_first_not_of(" \t\r\n");
     if (start == std::string::npos) 
@@ -315,8 +300,8 @@ makeRandomInstruction(std::weak_ptr<Process> process, const std::string &name,
 }
 
 std::unique_ptr<Instruction>
-makeAltPrintAdd(std::weak_ptr<Process> process, const std::string &name,
-                int maxDepth, std::optional<std::string> customMsg, int *ctr) {
+makeAltPrintAdd(std::weak_ptr<Process> process, const std::string &,
+                int, std::optional<std::string>, int *ctr) {
 
     if (auto p = process.lock()) {
         switch (*ctr % 2) {
